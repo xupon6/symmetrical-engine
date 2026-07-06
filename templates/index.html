@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>实时行情看板（用于分析）</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <style> body { font-family: Arial, sans-serif; padding: 12px; } </style>
+</head>
+<body>
+  <h2>实时 BTCUSDT 看板（供数据分析）</h2>
+  <div id="live" style="width:900px;height:300px;"></div>
+  <div id="ohlc" style="width:900px;height:450px;margin-top:20px;"></div>
+
+<script>
+const MAX_POINTS = 300;
+let times = [], prices = [];
+Plotly.newPlot('live', [{x: times, y: prices, mode: 'lines', name: 'price'}], {title: '实时价格'});
+
+function addPoint(t, p){
+  times.push(new Date(t));
+  prices.push(p);
+  if(times.length > MAX_POINTS){
+    times.shift(); prices.shift();
+  }
+  Plotly.update('live', {x:[times], y:[prices]});
+}
+
+const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+ws.onmessage = (evt) => {
+  try {
+    const d = JSON.parse(evt.data);
+    addPoint(d.ts, d.price);
+  } catch(e) { console.error(e); }
+};
+
+async function fetchOHLC(mins=60){
+  const res = await fetch(`/api/ohlc?minutes=${mins}`);
+  const data = await res.json();
+  const x = data.map(r => r.minute);
+  const open = data.map(r => r.open);
+  const high = data.map(r => r.high);
+  const low = data.map(r => r.low);
+  const close = data.map(r => r.close);
+  const trace = { x, open, high, low, close, type: 'candlestick' };
+  Plotly.newPlot('ohlc', [trace], {title: `近 ${mins} 分钟 OHLC`});
+}
+fetchOHLC(60);
+setInterval(() => fetchOHLC(60), 60 * 1000);
+</script>
+</body>
+</html>
